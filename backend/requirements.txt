@@ -1,0 +1,11 @@
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0,<3.0
+pydantic[email]>=2.7,<3.0
+pwdlib[argon2]>=0.2
+PyJWT>=2.8
+python-multipart>=0.0.9   # formulário de login OAuth2 (usado pelo Swagger "Authorize")
+
+# testes
+pytest>=8.0
+httpx>=0.27
