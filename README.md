@@ -58,14 +58,14 @@ Em desenvolvimento o Vite encaminha `/api` para `http://localhost:8000`, então 
 
 ```bash
 cd backend && pytest               # 46 testes de API, regras de negócio, autenticação e permissões
-cd frontend && npm test            # 63 testes (Vitest + Testing Library)
+cd frontend && npm test            # 90 testes (Vitest + Testing Library)
 cd frontend && npm run build       # checagem de tipos (tsc) + build de produção
 ```
 
 ### O que os testes cobrem
 
 - **Backend (46):** regras do fluxo de status, filtros, ordenação, paginação, validação, login, tokens inválidos/expirados/forjados e permissões por papel (incluindo isolamento entre funcionários).
-- **Frontend (63):** cliente HTTP (montagem de parâmetros, header de autenticação, tratamento de 401/409/422 e falha de rede), validação do formulário, tabela, filtros, painel de detalhe (ações só para suporte, histórico), tela de login e fluxos completos do `App` com a API simulada (login por papel, sessão restaurada ou expirada, filtro voltando à página 1, logout).
+- **Frontend (90):** cliente HTTP (montagem de parâmetros, header de autenticação, tratamento de 401/409/422 e falha de rede), validação do formulário, tabela, filtros, painel de detalhe (ações só para suporte, histórico), tela de login e fluxos completos do `App` com a API simulada (login por papel, sessão restaurada ou expirada, filtro voltando à página 1, logout) e a sincronização dos filtros com a URL (leitura, valores inválidos, `pushState` x `replaceState` e botão Voltar).
 
 ## Como o requisito foi atendido
 
@@ -121,6 +121,8 @@ Códigos de erro: `401` sem token, token inválido ou expirado · `403` papel se
 
 **Frontend sem dependências extras.** O estado é pequeno (filtros, ticket selecionado, formulário), então `useState` + um hook de dados bastam. O hook cancela requisições obsoletas com `AbortController` quando os filtros mudam rápido, e a busca tem debounce de 300 ms. Qualquer mudança de filtro volta para a página 1.
 
+**Filtros na URL.** Status, categoria, prioridade, busca, ordenação e página vivem na query string (`?status=open&priority=urgent&page=2`), então é possível compartilhar uma visão, recarregar sem perdê-la e usar Voltar/Avançar. Implementei com `URLSearchParams` e a History API, sem biblioteca de roteamento, já que o app tem uma única tela. Detalhes: a URL é entrada editável por qualquer pessoa, então `parseFilters` valida cada valor e cai no padrão se for inválido (nunca vira erro `422`); só o que difere do padrão aparece na URL; mudar filtro, ordenação ou página cria uma entrada de histórico (`pushState`), enquanto a digitação na busca só substitui a atual (`replaceState`), para o Voltar não ficar poluído; e um link com filtros sobrevive ao login. O link não concede acesso: a API continua filtrando por papel.
+
 **Experiência de uso.** Listagem para triagem rápida (o medidor de prioridade lê de relance e também tem texto, sem depender só de cor); estados de carregando, vazio e erro com ação de recuperação; erros do formulário com foco no primeiro campo inválido; diálogos com `role="dialog"`, fechamento por Esc, foco preso e devolvido; linha da tabela clicável com botão real dentro (acessível por teclado); `prefers-reduced-motion` respeitado; layout responsivo.
 
 ## Suposições
@@ -143,7 +145,6 @@ Códigos de erro: `401` sem token, token inválido ou expirado · `403` papel se
 - **Sem refresh token nem revogação.** O token vale até expirar; trocar `SECRET_KEY` invalida todos.
 - **Sem limite de tentativas de login.** Em produção, rate limiting e bloqueio temporário.
 - **Cadastro revela e-mails existentes** (`409`). Aceitável numa rede interna; em produção, fluxo com confirmação por e-mail.
-- **Estado dos filtros não está na URL.** Recarregar a página volta aos filtros padrão.
 
 ## O que eu melhoraria com mais tempo
 
@@ -151,7 +152,7 @@ Códigos de erro: `401` sem token, token inválido ou expirado · `403` papel se
 2. **Atribuição de responsável** e **SLA por prioridade**, com destaque de tickets atrasados.
 3. **Comentários no ticket**, anexos e notificações por e-mail quando o status muda.
 4. **Concorrência otimista:** hoje, dois atendentes podem agir no mesmo ticket; a segunda ação recebe `409`, mas a mensagem poderia explicar que o ticket mudou.
-5. **Filtros na URL** (links compartilháveis) e atualização periódica ou via SSE.
+5. **Ticket aberto na URL** (`?ticket=12`, para compartilhar link direto) e atualização periódica da lista ou via SSE.
 6. **Teste E2E** (Playwright) do caminho principal contra a API real: login, abrir ticket, mover status. Os testes de frontend atuais mockam a API; os de backend cobrem o contrato.
 7. **Operação:** Alembic, `Dockerfile`/`docker-compose` com PostgreSQL, CI (lint + testes), logs estruturados e rate limiting.
 
@@ -181,5 +182,6 @@ frontend/
     hooks/useTickets.ts
     components/      # AuthPage, Filters, TicketTable, TicketForm, TicketDrawer, SupportUserForm, Dialog, Badges
     App.tsx, labels.ts, format.ts, types.ts, styles.css
+    filtersUrl.ts    # filtros ⇄ query string (validação e URL limpa)
     test/            # setup do Vitest e factories; testes ficam ao lado do código (*.test.ts[x])
 ```

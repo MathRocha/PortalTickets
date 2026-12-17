@@ -127,6 +127,109 @@ describe("App", () => {
     });
   });
 
+  describe("filtros na URL", () => {
+    const setUrl = (search: string) => window.history.replaceState(null, "", `/${search}`);
+
+    it("abre já filtrado quando a URL traz filtros, e os campos mostram esses valores", async () => {
+      setUrl("?status=open&priority=urgent&sort=priority_desc");
+      tokenStore.set("tok");
+      mockApi(makeUser({ role: "support" }));
+      render(<App />);
+
+      await screen.findByRole("heading", { name: "Fila de suporte" });
+      const first = ticketsCalls()[0].searchParams;
+      expect(first.get("status")).toBe("open");
+      expect(first.get("priority")).toBe("urgent");
+      expect(first.get("sort_by")).toBe("priority");
+      expect(screen.getByLabelText("Status")).toHaveValue("open");
+      expect(screen.getByLabelText("Prioridade")).toHaveValue("urgent");
+      expect(screen.getByLabelText("Ordenar por")).toHaveValue("priority_desc");
+    });
+
+    it("link compartilhado sobrevive ao login", async () => {
+      setUrl("?category=hr");
+      await loginAs(makeUser({ role: "employee" }));
+
+      await screen.findByRole("heading", { name: "Meus tickets" });
+      expect(ticketsCalls()[0].searchParams.get("category")).toBe("hr");
+    });
+
+    it("URL com valores inválidos é ignorada e normalizada, sem erro", async () => {
+      setUrl("?status=banana&page=-3&sort=title");
+      tokenStore.set("tok");
+      mockApi(makeUser({ role: "support" }));
+      render(<App />);
+
+      await screen.findByRole("heading", { name: "Fila de suporte" });
+      const first = ticketsCalls()[0].searchParams;
+      expect(first.has("status")).toBe(false);
+      expect(first.get("page")).toBe("1");
+      expect(window.location.search).toBe("");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("mudar um filtro atualiza a URL com uma nova entrada de histórico", async () => {
+      const pushState = vi.spyOn(window.history, "pushState");
+      const ui = await loginAs(makeUser({ role: "support" }));
+      await screen.findByRole("heading", { name: "Fila de suporte" });
+
+      await ui.selectOptions(screen.getByLabelText("Status"), "resolved");
+
+      await waitFor(() => expect(window.location.search).toBe("?status=resolved"));
+      expect(pushState).toHaveBeenCalledTimes(1);
+    });
+
+    it("digitar na busca atualiza a URL sem criar entrada de histórico", async () => {
+      const pushState = vi.spyOn(window.history, "pushState");
+      const ui = await loginAs(makeUser({ role: "support" }));
+      await screen.findByRole("heading", { name: "Fila de suporte" });
+
+      await ui.type(screen.getByRole("searchbox", { name: "Buscar" }), "vpn");
+
+      await waitFor(() => expect(window.location.search).toBe("?q=vpn"));
+      expect(pushState).not.toHaveBeenCalled();
+      expect(ticketsCalls().at(-1)!.searchParams.get("q")).toBe("vpn");
+    });
+
+    it("o botão Voltar do navegador restaura os filtros anteriores", async () => {
+      const ui = await loginAs(makeUser({ role: "support" }));
+      await screen.findByRole("heading", { name: "Fila de suporte" });
+
+      await ui.selectOptions(screen.getByLabelText("Status"), "open");
+      await ui.selectOptions(screen.getByLabelText("Prioridade"), "urgent");
+      await waitFor(() => expect(window.location.search).toBe("?status=open&priority=urgent"));
+
+      window.history.back();
+
+      await waitFor(() => expect(screen.getByLabelText("Prioridade")).toHaveValue(""));
+      expect(screen.getByLabelText("Status")).toHaveValue("open");
+      await waitFor(() => {
+        const last = ticketsCalls().at(-1)!.searchParams;
+        expect(last.get("status")).toBe("open");
+        expect(last.has("priority")).toBe(false);
+      });
+    });
+
+    it("'Limpar filtros' deixa a URL limpa", async () => {
+      setUrl("?status=open&q=vpn");
+      tokenStore.set("tok");
+      mockApi(makeUser({ role: "support" }));
+      const ui = userEvent.setup();
+      render(<App />);
+
+      await ui.click(await screen.findByRole("button", { name: "Limpar filtros" }));
+
+      await waitFor(() => expect(window.location.search).toBe(""));
+      expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveValue("");
+    });
+
+    it("a página também fica na URL", async () => {
+      const ui = await loginAs(makeUser({ role: "support" }), { total: 40 });
+      await ui.click(await screen.findByRole("button", { name: "Próxima" }));
+      await waitFor(() => expect(window.location.search).toBe("?page=2"));
+    });
+  });
+
   it("suporte abre o detalhe e vê os controles de status", async () => {
     const ui = await loginAs(makeUser({ role: "support" }));
     await ui.click(await screen.findByRole("button", { name: "VPN cai a cada 10 minutos" }));

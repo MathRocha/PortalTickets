@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PAGE_SIZE } from "./api";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { AuthPage } from "./components/AuthPage";
@@ -9,32 +9,62 @@ import { Filters } from "./components/Filters";
 import { TicketDrawer } from "./components/TicketDrawer";
 import { TicketForm } from "./components/TicketForm";
 import { TicketTable } from "./components/TicketTable";
+import { DEFAULT_FILTERS, filtersToSearch, parseFilters } from "./filtersUrl";
 import { useDebounced, useTickets } from "./hooks/useTickets";
 import type { Filters as FiltersState, TicketDetail, User } from "./types";
-
-const DEFAULT_FILTERS: FiltersState = {
-  status: "",
-  category: "",
-  priority: "",
-  q: "",
-  sort: "newest",
-  page: 1,
-};
 
 function Portal({ user }: { user: User }) {
   const { logout } = useAuth();
   const isSupport = user.role === "support";
   const [supportFormOpen, setSupportFormOpen] = useState(false);
-  const [filters, setFilters] = useState<FiltersState>(DEFAULT_FILTERS);
-  const [search, setSearch] = useState("");
+  // Os filtros nascem da URL, então links compartilhados e o botão Voltar funcionam.
+  const [filters, setFilters] = useState<FiltersState>(() => parseFilters(window.location.search));
+  const [search, setSearch] = useState(filters.q); // texto digitado; filters.q é o valor já aplicado
   const debouncedSearch = useDebounced(search, 300);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [justCreated, setJustCreated] = useState<TicketDetail | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const query: FiltersState = { ...filters, q: debouncedSearch };
-  const { data, loading, error, reload } = useTickets(query);
+  const { data, loading, error, reload } = useTickets(filters);
+
+  // Aplica a busca digitada só depois da pausa, voltando para a primeira página.
+  useEffect(() => {
+    setFilters((f) => (f.q === debouncedSearch ? f : { ...f, q: debouncedSearch, page: 1 }));
+  }, [debouncedSearch]);
+
+  // Filtros → URL. Mudar a busca (que acontece a cada pausa na digitação) só substitui
+  // a entrada atual; as demais mudanças criam uma entrada nova para o Voltar funcionar.
+  const firstSync = useRef(true);
+  useEffect(() => {
+    const isFirst = firstSync.current;
+    firstSync.current = false;
+    const next = filtersToSearch(filters);
+    const current = window.location.search;
+    const currentFilters = parseFilters(current);
+    const url = (search: string) => `${window.location.pathname}${search}${window.location.hash}`;
+
+    if (filtersToSearch(currentFilters) === next) {
+      // Já equivalente (ex.: veio de Voltar/Avançar). Só normaliza URL com lixo na primeira carga.
+      if (isFirst && current !== next) window.history.replaceState(null, "", url(next));
+      return;
+    }
+    const onlySearchChanged =
+      filtersToSearch({ ...currentFilters, q: filters.q, page: filters.page }) === next;
+    const write = isFirst || onlySearchChanged ? "replaceState" : "pushState";
+    window.history[write](null, "", url(next));
+  }, [filters]);
+
+  // Voltar/Avançar do navegador: a tela acompanha a URL.
+  useEffect(() => {
+    const onPopState = () => {
+      const fromUrl = parseFilters(window.location.search);
+      setFilters(fromUrl);
+      setSearch(fromUrl.q);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const hasActive = Boolean(filters.status || filters.category || filters.priority || search);
 
@@ -96,7 +126,7 @@ function Portal({ user }: { user: User }) {
         <Filters
           filters={filters}
           search={search}
-          onSearch={(value) => { setSearch(value); setFilters((f) => ({ ...f, page: 1 })); }}
+          onSearch={setSearch}
           onChange={patchFilters}
           onClear={clearFilters}
           hasActive={hasActive}

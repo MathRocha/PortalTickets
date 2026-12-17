@@ -6,3 +6,6 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
 });
+
+// Cada teste começa numa URL limpa (os filtros agora vivem na query string).
+afterEach(() => window.history.replaceState(null, "", "/"));
