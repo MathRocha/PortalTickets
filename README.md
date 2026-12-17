@@ -58,8 +58,14 @@ Em desenvolvimento o Vite encaminha `/api` para `http://localhost:8000`, então 
 
 ```bash
 cd backend && pytest               # 46 testes de API, regras de negócio, autenticação e permissões
+cd frontend && npm test            # 63 testes (Vitest + Testing Library)
 cd frontend && npm run build       # checagem de tipos (tsc) + build de produção
 ```
+
+### O que os testes cobrem
+
+- **Backend (46):** regras do fluxo de status, filtros, ordenação, paginação, validação, login, tokens inválidos/expirados/forjados e permissões por papel (incluindo isolamento entre funcionários).
+- **Frontend (63):** cliente HTTP (montagem de parâmetros, header de autenticação, tratamento de 401/409/422 e falha de rede), validação do formulário, tabela, filtros, painel de detalhe (ações só para suporte, histórico), tela de login e fluxos completos do `App` com a API simulada (login por papel, sessão restaurada ou expirada, filtro voltando à página 1, logout).
 
 ## Como o requisito foi atendido
 
@@ -146,7 +152,7 @@ Códigos de erro: `401` sem token, token inválido ou expirado · `403` papel se
 3. **Comentários no ticket**, anexos e notificações por e-mail quando o status muda.
 4. **Concorrência otimista:** hoje, dois atendentes podem agir no mesmo ticket; a segunda ação recebe `409`, mas a mensagem poderia explicar que o ticket mudou.
 5. **Filtros na URL** (links compartilháveis) e atualização periódica ou via SSE.
-6. **Testes de frontend** (Vitest + Testing Library para o formulário e o fluxo de status) e um teste E2E (Playwright) do caminho principal.
+6. **Teste E2E** (Playwright) do caminho principal contra a API real: login, abrir ticket, mover status. Os testes de frontend atuais mockam a API; os de backend cobrem o contrato.
 7. **Operação:** Alembic, `Dockerfile`/`docker-compose` com PostgreSQL, CI (lint + testes), logs estruturados e rate limiting.
 
 ## Estrutura
@@ -175,4 +181,5 @@ frontend/
     hooks/useTickets.ts
     components/      # AuthPage, Filters, TicketTable, TicketForm, TicketDrawer, SupportUserForm, Dialog, Badges
     App.tsx, labels.ts, format.ts, types.ts, styles.css
+    test/            # setup do Vitest e factories; testes ficam ao lado do código (*.test.ts[x])
 ```
